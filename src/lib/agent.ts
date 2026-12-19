@@ -3,16 +3,22 @@ import { openAITools, toolRegistry } from "@/lib/tools";
 import type { Activity } from "@/lib/types";
 
 const MAX_ROUNDS = Math.min(10, Math.max(1, Number(process.env.ORBIT_MAX_ROUNDS || 6)));
+const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
+const DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b";
 
 export async function runAgent(
   input: string,
   history: { role: "user" | "assistant"; content: string }[] = [],
 ) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error("OPENAI_API_KEY is not configured on the server.");
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error("GROQ_API_KEY is not configured on the server.");
 
-  // Create the SDK client at request time, not during Next.js build-time module loading.
-  const client = new OpenAI({ apiKey });
+  // Groq provides an OpenAI-compatible API, so the existing tool-calling flow stays intact.
+  const client = new OpenAI({
+    apiKey,
+    baseURL: GROQ_BASE_URL,
+  });
+  const model = process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL;
   const activities: Activity[] = [];
   const add = (
     kind: Activity["kind"],
@@ -43,14 +49,14 @@ export async function runAgent(
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const completion = await client.chat.completions.create({
-      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      model,
       messages,
       tools: openAITools,
       tool_choice: "auto",
       temperature: 0.2,
     });
     const message = completion.choices[0]?.message;
-    if (!message) throw new Error("AI returned an empty response.");
+    if (!message) throw new Error("Groq returned an empty response.");
     messages.push(message);
 
     if (!message.tool_calls?.length) {
@@ -100,7 +106,7 @@ export async function runAgent(
     "failed",
   );
   const finalCompletion = await client.chat.completions.create({
-    model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+    model,
     messages: [
       ...messages,
       { role: "system", content: "Summarize what actually happened and state if incomplete." },
