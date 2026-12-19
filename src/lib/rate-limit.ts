@@ -1,0 +1,2 @@
+const buckets = new Map<string,{count:number;reset:number}>();
+export function rateLimit(key:string,limit=Number(process.env.ORBIT_RATE_LIMIT_PER_MINUTE||20)){const now=Date.now(),b=buckets.get(key);if(!b||b.reset<now){buckets.set(key,{count:1,reset:now+60000});return true;}if(b.count>=limit)return false;b.count++;return true;}
