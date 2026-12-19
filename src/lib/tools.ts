@@ -1,7 +1,7 @@
 import { sql } from "@vercel/postgres";
 import { z } from "zod";
 export type ToolResult={ok:boolean;output:unknown};
-type ToolDef={description:string;parameters:Record<string,unknown>;execute:(args:any)=>Promise<ToolResult>};
+type ToolDef={description:string;parameters:Record<string,unknown>;execute:(args:unknown)=>Promise<ToolResult>};
 const calc=z.object({expression:z.string().min(1).max(200)}), task=z.object({title:z.string().min(2).max(160),dueDate:z.string().optional(),notes:z.string().max(500).optional()}), search=z.object({query:z.string().min(2).max(300)}), data=z.object({values:z.array(z.number()).min(1).max(500),operation:z.enum(["sum","average","min","max","count"])});
 function calculate(s:string):number{
   if(!/^[\d+\-*/().%\s]+$/.test(s)) throw Error("Only basic arithmetic is supported.");
