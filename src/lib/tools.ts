@@ -3,7 +3,53 @@ import { z } from "zod";
 export type ToolResult={ok:boolean;output:unknown};
 type ToolDef={description:string;parameters:Record<string,unknown>;execute:(args:any)=>Promise<ToolResult>};
 const calc=z.object({expression:z.string().min(1).max(200)}), task=z.object({title:z.string().min(2).max(160),dueDate:z.string().optional(),notes:z.string().max(500).optional()}), search=z.object({query:z.string().min(2).max(300)}), data=z.object({values:z.array(z.number()).min(1).max(500),operation:z.enum(["sum","average","min","max","count"])});
-function calculate(s:string):number{if(!/^[0-9+\-*/().%\\s]+$/.test(s))throw Error("Only basic arithmetic is supported.");const t=s.match(/(?:\\d+(?:\\.\\d+)?|[()+\\-*/%])/g)||[],o:string[]=[],ops:string[]=[],p:Record<string,number>={"+":1,"-":1,"*":2,"/":2,"%":2,"u-":3,"u+":3};let prev="";if(t.join("").replace(/\\s/g,"")!==s.replace(/\\s/g,""))throw Error("Invalid expression.");for(const raw of t){let x=raw;if(/^\\d/.test(x))o.push(x);else if(x==="(")ops.push(x);else if(x===")"){while(ops.length&&ops.at(-1)!=="(")o.push(ops.pop()!);if(ops.pop()!=="(")throw Error("Mismatched parentheses.");}else{if((x==="-"||x==="+")&&(!prev||["(","+","-","*","/","%"].includes(prev)))x=x==="-"?"u-":"u+";while(ops.length&&ops.at(-1)!=="("&&p[ops.at(-1)!]>=p[x])o.push(ops.pop()!);ops.push(x);}prev=raw;}while(ops.length){const x=ops.pop()!;if(x==="(")throw Error("Mismatched parentheses.");o.push(x);}const st:number[]=[];for(const x of o){if(/^\\d/.test(x))st.push(Number(x));else if(x==="u-"||x==="u+"){const a=st.pop();if(a===undefined)throw Error("Invalid expression.");st.push(x==="u-"?-a:a);}else{const b=st.pop(),a=st.pop();if(a===undefined||b===undefined)throw Error("Invalid expression.");if(x==="+")st.push(a+b);else if(x==="-")st.push(a-b);else if(x==="*")st.push(a*b);else if(x==="/"){if(!b)throw Error("Division by zero.");st.push(a/b);}else st.push(a%b);}}if(st.length!==1||!Number.isFinite(st[0]))throw Error("Invalid expression.");return Number(st[0].toFixed(8));}
+function calculate(s:string):number{
+  if(!/^[\d+\-*/().%\s]+$/.test(s)) throw Error("Only basic arithmetic is supported.");
+  const tokens = s.match(/\d+(?:\.\d+)?|[()+*/%\-]/g) || [];
+  const compact = s.replace(/\s/g, "");
+  if(tokens.join("") !== compact) throw Error("Invalid expression.");
+  const output:string[] = [], operators:string[] = [];
+  const precedence:Record<string,number> = {"+":1,"-":1,"*":2,"/":2,"%":2,"u-":3,"u+":3};
+  let previous = "";
+  for (const raw of tokens) {
+    let token = raw;
+    if (/^\d/.test(token)) output.push(token);
+    else if (token === "(") operators.push(token);
+    else if (token === ")") {
+      while (operators.length && operators.at(-1) !== "(") output.push(operators.pop()!);
+      if (operators.pop() !== "(") throw Error("Mismatched parentheses.");
+    } else {
+      if ((token === "-" || token === "+") && (!previous || ["(","+","-","*","/","%"].includes(previous))) token = token === "-" ? "u-" : "u+";
+      while (operators.length && operators.at(-1) !== "(" && precedence[operators.at(-1)!] >= precedence[token]) output.push(operators.pop()!);
+      operators.push(token);
+    }
+    previous = raw;
+  }
+  while (operators.length) {
+    const token = operators.pop()!;
+    if (token === "(") throw Error("Mismatched parentheses.");
+    output.push(token);
+  }
+  const stack:number[] = [];
+  for (const token of output) {
+    if (/^\d/.test(token)) stack.push(Number(token));
+    else if (token === "u-" || token === "u+") {
+      const a = stack.pop();
+      if (a === undefined) throw Error("Invalid expression.");
+      stack.push(token === "u-" ? -a : a);
+    } else {
+      const b = stack.pop(), a = stack.pop();
+      if (a === undefined || b === undefined) throw Error("Invalid expression.");
+      if (token === "+") stack.push(a+b);
+      else if (token === "-") stack.push(a-b);
+      else if (token === "*") stack.push(a*b);
+      else if (token === "/") { if (!b) throw Error("Division by zero."); stack.push(a/b); }
+      else stack.push(a%b);
+    }
+  }
+  if (stack.length !== 1 || !Number.isFinite(stack[0])) throw Error("Invalid expression.");
+  return Number(stack[0].toFixed(8));
+}
 export const toolRegistry:Record<string,ToolDef>={
 calculator:{description:"Safely evaluate basic arithmetic.",parameters:{type:"object",properties:{expression:{type:"string"}},required:["expression"],additionalProperties:false},execute:async raw=>{const a=calc.parse(raw);return{ok:true,output:{expression:a.expression,result:calculate(a.expression)}};}},
 get_current_datetime:{description:"Get current server date and time in ISO UTC format.",parameters:{type:"object",properties:{},additionalProperties:false},execute:async()=>({ok:true,output:{iso:new Date().toISOString(),timezone:"UTC"}})},
