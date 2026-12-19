@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS orbit_tasks (id BIGSERIAL PRIMARY KEY,title VARCHAR(160) NOT NULL,due_date DATE NULL,notes VARCHAR(500) NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS orbit_tasks_created_at_idx ON orbit_tasks(created_at DESC);
